@@ -67,7 +67,22 @@ if (existsSync(repoBrandClient)) {
 const llm = llmDefaults();
 const overlay = join(profileDir, 'bluejay.generated.yml');
 const allowedGroups = policyToolGroups(injectedPolicy);
-writeFileSync(overlay, buildBluejayPatch({ ...llm, allowedGroups, insertBrand }));
+// 本机宿主形态：BLUEJAY_SANDBOX_ROOTS / BLUEJAY_WORKSPACE_ROOT 由 bin/local-host.mjs 注入，
+// 用于把员工授权的目录变成沙箱可写根，授权目录之外写入会被拒绝。
+const sandboxRoots = (() => {
+  const raw = process.env.BLUEJAY_SANDBOX_ROOTS;
+  if (!raw) return undefined;
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.length > 0) : undefined;
+  } catch {
+    console.error('[bluejay] BLUEJAY_SANDBOX_ROOTS 解析失败，忽略');
+    return undefined;
+  }
+})();
+const workspaceRoot = process.env.BLUEJAY_WORKSPACE_ROOT || undefined;
+const sandboxMode = process.env.BLUEJAY_SANDBOX_MODE || undefined;
+writeFileSync(overlay, buildBluejayPatch({ ...llm, allowedGroups, insertBrand, sandboxRoots, sandboxMode, workspaceRoot }));
 
 // 3) 环境：品牌 + 零遥测 + 凭证
 const env = { ...process.env, DSH_HOME, DSH_TELEMETRY_MODE: 'DISABLED', ...brandEnv() };

@@ -86,7 +86,12 @@ function q(value) {
 
 /**
  * 生成 profile patch YAML 文本。
- * @param {{baseUrl:string, model:string, apiKeyEnv:string, allowedGroups?:string[], contextWindow?:number}} input
+ * @param {{baseUrl:string, model:string, apiKeyEnv:string, allowedGroups?:string[], contextWindow?:number,
+ *          sandboxRoots?:string[], sandboxMode?:string, workspaceRoot?:string}} input
+ *
+ * sandboxRoots / workspaceRoot 只在「本机宿主」形态使用：把员工授权的目录写进
+ * sandbox-policy 的 additionalWritableRoots（可写根），并把 workspaceRoot 固定为授权目录，
+ * 从而让沙箱拒绝写到授权目录之外。
  */
 export function buildBluejayPatch(input) {
   const allowed = new Set((input.allowedGroups ?? STEP1_ALLOWED_GROUPS).filter((g) => !PERMANENTLY_DENIED_GROUPS.includes(g)));
@@ -107,6 +112,18 @@ export function buildBluejayPatch(input) {
     const on = allowed.has(group);
     for (const id of ids) { L.push('- id: ' + id); L.push('  disabled: ' + (on ? 'false' : 'true')); }
   }
+  if (input.sandboxRoots && input.sandboxRoots.length) {
+    L.push('');
+    L.push('# ---- 本机宿主：授权目录 = 可写根（sandbox-policy 整行替换）----');
+    L.push('- id: sandbox-policy');
+    L.push("  name: '@deepseek-ai/dsh-sandbox-policy'");
+    L.push('  config:');
+    L.push('    mode: ' + (input.sandboxMode ?? 'workspace-write'));
+    if (input.workspaceRoot) L.push('    workspaceRoot: ' + q(input.workspaceRoot));
+    L.push('    additionalWritableRoots:');
+    for (const r of input.sandboxRoots) L.push('      - ' + q(r));
+  }
+
   L.push('');
   L.push('# ---- 模型路由：内网网关，凭证走环境变量 ----');
   L.push('- id: agent-default-model');

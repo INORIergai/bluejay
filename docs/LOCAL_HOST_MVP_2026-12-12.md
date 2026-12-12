@@ -66,9 +66,11 @@ Shell stdout：LOCAL-SHELL-OK
 
 目标：员工第一次使用时，“允许 AI 读/写哪些本机目录”由员工本人明确授予，之后不再逐步打断。
 
+> 实现状态：**已完成**（`bin/local-host.mjs`，见 §6 P0）。以下为落地后的实际语义。
+
 | 项 | 设计 |
 | --- | --- |
-| 授权时机 | 宿主首次启动/首次使用文件工具时，弹出目录选择器（DSH 自带 `directory-picker-native`） |
+| 授权时机 | 宿主首次启动弹 **Windows 原生目录选择器**（PowerShell FolderBrowserDialog）；也可 `--grant` 静默授权 |
 | 授权粒度 | **目录白名单**（可多选），默认空 = 只能读会话临时目录 |
 | 存储 | 本机 `DSH_HOME/bluejay/grants.json`（只存路径与时间，不存内容），同时上报中心审计 |
 | 生效 | 宿主把白名单写进 profile（`fs`/sandbox 允许根），非白名单路径直接拒绝并写审计 |
@@ -93,13 +95,25 @@ Shell stdout：LOCAL-SHELL-OK
 ## 6. 分阶段落地
 
 ### P0（1~2 天，可验收）
-1. `bin/local-host.mjs`：以“本机宿主策略”起实例，只绑 `127.0.0.1`，打印访问地址；
-2. 目录白名单注入 sandbox（先解决 Win32 5：把工作区放在可授予 ACL 的目录，或以管理员一次性授权）；
+
+**已完成（2026-12-12）**：
+
+1. ✅ `bin/local-host.mjs`：本机宿主启动器，只绑 `127.0.0.1`；
+   - 首次运行弹 **Windows 原生目录选择器**（PowerShell FolderBrowserDialog，不需要 Electron）；
+   - 授权写入 `<DSH_HOME>/bluejay/grants.json`（只存路径与时间）；
+   - 支持 `--grant <目录>`（安装器/静默）、`--grants`（查看）、`--revoke <目录>`（撤销）；
+   - 授权目录注入 `sandbox-policy.additionalWritableRoots`，`workspaceRoot` = 第一个授权目录。
+2. ✅ **白名单生效已实测**（`127.0.0.1:19090` 真实宿主）：
+   授权目录内写 `grant-ok.txt` → 成功（文件落盘、内容一致）；
+   越界写 `C:/grant-bad.txt` → **被沙箱拒绝，文件根本不存在**；模型自报 `{"inside":"写入成功","outside":"写入失败"}`。
+
+**尚未完成**：
 3. `scripts/e2e-local-tools.mjs` 的 `shellRan` 变 true —— **已手动验证成立**，脚本侧还需补确认通道（见 §3）；
 4. 审计：本机 20 次动作能在中心 PG 查到。
 
 ### P1（3~5 天）
-1. 壳/托盘（Electron 或 Tauri）加载本机地址；开机自启、单实例锁、退出确认；
+0. （可选）**读权限收窄**：写 guard 插件把 `tool-fs` 的读取也限制在授权目录（见 §6.1）；
+1. 壳/托盘（Electron 或 Tauri）加载本机地址；开机自启、单实例锁、退出确认、休眠唤醒；
 2. 目录授权 UI（首次运行 + 托盘撤销）；
 3. 安装包与内网分发（复用 control-plane OTA 的产物/清单机制，或自建内网分发目录）。
 
@@ -109,6 +123,16 @@ Shell stdout：LOCAL-SHELL-OK
 3. 与网关的“双形态”路由：有本机能力的岗位走本机宿主，其余走服务端实例。
 
 ---
+
+## 6.1 已知限制（2026-12-12 实测）
+
+1. **白名单只管“写”，不管“读”**：`dsh-sandbox-local` 的 `readOnly` 是 `["/"]`，即**全盘可读**；
+   授权的 `additionalWritableRoots` 只约束写入。若要“读也只能读授权目录”，需要额外写一个 guard 插件
+   （拦截 `tool-fs` 的 path 参数），内核没有现成开关。
+2. **无头 SDK 通道没有确认链路**：`tool-pwsh` 在 SDK 形态会报
+   `SANDBOX_PREPARATION_FAILED` / `SANDBOX_ESCALATION_UNAVAILABLE`；本机能力验收必须走 Web 宿主形态。
+3. **进程常驻**：宿主是常驻进程，用临时终端开（如本次验证的后台任务）会在 1 小时后被回收；
+   生产必须做成系统服务/托盘常驻，并处理休眠唤醒、单实例锁、退出确认。
 
 ## 7. 风险清单
 
