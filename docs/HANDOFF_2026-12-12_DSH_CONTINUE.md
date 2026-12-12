@@ -184,7 +184,35 @@ pwsh -File scripts/start-gateway.ps1 -Users 'a@x'    # 调试用：显式白名�
 
 > 改密不会吊销已签发的 JWT（无状态令牌），旧令牌仍在 `JWT_TTL_SECONDS` 内有效。要立即踢下线，改 `JWT_SECRET` 或缩短 TTL。
 
+### 5.2 审核/审批链路下线（2026-12-12）
+
+**决定**：资产发布的人工审核 + 任务审批链一并下线，**管理端与控制面同时移除入口与接口**；账号、策略、
+部门配额、通知、OTA、Bug 上报均不受影响。
+
+| 层 | 移除内容 | 现在的行为 |
+| --- | --- | --- |
+| 管理端 | 导航「资产审核与配额」、`AssetsPage`（审核卡片 + 批准/驳回弹窗）、概览「待审资产」KPI、外壳待审徽标 | 导航改为「部门配额」（`QuotasPage`）；`/#/assets` 重定向到 `/#/quotas`；审核说明以只读提示呈现 |
+| 管理端（配置面） | AI 员工「审批模式」、账号「审批人」 | 两处表单项与列已删除；后端字段保留只读，不再参与流程 |
+| 控制面 | `GET /api/approvals`、`POST /api/approvals/:id/decide`、`GET /api/admin/assets/reviews`、`POST /api/admin/assets/reviews/:id/decide`、`approvalDecisionSchema`、`reviewDecisionSchema` | 四个接口一律 **410**，错误码 `APPROVALS_RETIRED` / `ASSET_REVIEWS_RETIRED`；配额与账号接口保持 200 |
+| 宪章 | §2.2「高风险写操作必须挂起等审批 + `approvals.version` 乐观锁」；§3 交付清单「挂起/恢复审批机」 | 改为 **fail-closed**：高风险动作直接拒绝并写审计，严禁新增审批单或重开审批界面；历史记录只读保留 |
+
+**存量处置（一次性，2026-12-12）**：`approvals` 6 条 `PENDING` → `EXPIRED`（备注“审批链路已下线”）；
+`tasks` 6 条 `SUSPENDED_WAITING_APPROVAL` → `CANCELLED`。均未删除，审计可查。
+
+**为什么之前一直没下线**：那次“审批全部取消”只存在于 §6.1 的**未提交改动清单**（`taskEngine.ts`），
+随后决策转到 DSH，这批改动被判定丢弃；DSH 侧本来就没有审批，而旧控制面/管理端一直没动，于是“说了去掉但界面还在”。
+另有一处结构性原因：`TaskEngine.requestApproval` 早已无调用点（审批挂起是死代码），只有 HTTP 入口和 UI 还活着。
+
+**影响面**：`apps/desktop-client`（Electron，迁移过渡态）的高风险审批卡片将收到 410；由于审批已下线，
+其高风险动作按 fail-closed 处理，需要在试点前知会。
+
+**回滚**：还原对应提交即可（四个路由 + `AssetsPage`/`QuotasPage`）；DB 表结构未改，无需迁移；
+已作废的审批单不会自动恢复，需重新建单。
+
+**自检**：`node scripts/verify-retired-review.mjs` → 8/8（四个接口 410、配额与账号仍 200、无残留 PENDING/挂起任务）。
+
 ---
+
 
 
 ## 6. 运行、自检与部署
@@ -218,6 +246,7 @@ node scripts/verify-preset.mjs          # 预设装配回归
 INTRANET_LLM_API_KEY=<密钥> node scripts/verify-firstscreen.mjs   # 首屏 6 项，无人值守（CDP 驱动 Edge）
 node scripts/verify-password-policy.mjs  # 统一初始密码 + 自助改密 17 项（需控制面运行）
 node scripts/verify-auto-provision.mjs  # 新建账号 → 自动起实例 → 直接登录 18999，15 项（需控制面 + 网关自动模式）
+node scripts/verify-retired-review.mjs  # 审核/审批下线后 4 个接口应 410、配额与账号仍 200、无残留挂起，8 项
 ```
 
 后两个脚本从仓库根 `.env` 取 `POSTGRES_PASSWORD` / `JWT_SECRET` / 统一初始密码，不打印任何口令；
@@ -351,6 +380,7 @@ node scripts/verify-auto-provision.mjs  # 新建账号 → 自动起实例 → �
 | `verify-firstscreen.mjs` | 弹窗关闭/未遮挡/可输入/回复/无错 | 6/6 ×2 |
 | `verify-password-policy.mjs` | 统一初始密码入库 / 不回显明文 / 8 位下限 / 自助改密 / 重置回统一 | 17/17 |
 | `verify-auto-provision.mjs` | 新建账号→自动起实例→登录 18999→品牌页→入口改密→重置→禁用回收 | 15/15 |
+| `verify-retired-review.mjs` | 审批/资产审核 4 接口 410、配额与账号仍 200、无残留 PENDING 与挂起任务 | 8/8 |
 
 ---
 

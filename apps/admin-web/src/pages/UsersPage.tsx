@@ -41,7 +41,6 @@ interface FormState {
   employeeNo: string;
   status: 'active' | 'disabled';
   password: string;
-  approverId: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -52,7 +51,6 @@ const EMPTY_FORM: FormState = {
   employeeNo: '',
   status: 'active',
   password: '',
-  approverId: '',
 };
 
 export function UsersPage() {
@@ -76,19 +74,6 @@ export function UsersPage() {
     () => departments.map((d) => ({ value: d.id, label: `${d.name}（${d.code}）` })),
     [departments],
   );
-
-  // 审批人候选：同部门在职同事 + 平台管理员，排除自己；留空表示回退部门管理员。
-  const approverOptions = useMemo(() => {
-    const list = (accountsQuery.data ?? [])
-      .filter(
-        (a) =>
-          a.status === 'active' &&
-          a.id !== editing?.id &&
-          (a.departmentId === form.departmentId || a.role === 'platform_admin'),
-      )
-      .map((a) => ({ value: a.id, label: `${a.name} · ${a.departmentName} · ${ROLE_LABEL[a.role]}` }));
-    return [{ value: '', label: '未指定（回退部门管理员）' }, ...list];
-  }, [accountsQuery.data, editing?.id, form.departmentId]);
 
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: qk.accounts });
 
@@ -166,7 +151,6 @@ export function UsersPage() {
       employeeNo: account.employeeNo ?? '',
       status: account.status,
       password: '',
-      approverId: account.approverId ?? '',
     });
     setFormError('');
     setEditorOpen(true);
@@ -185,7 +169,6 @@ export function UsersPage() {
           departmentId: form.departmentId,
           employeeNo: form.employeeNo.trim() || null,
           status: form.status,
-          approverId: form.approverId || null,
         },
       });
     } else {
@@ -439,12 +422,6 @@ export function UsersPage() {
             options={ROLE_OPTIONS}
             value={form.role}
             onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as AccountRole }))}
-          />
-          <SelectField
-            label="审批人（可选）"
-            options={approverOptions}
-            value={form.approverId}
-            onChange={(e) => setForm((f) => ({ ...f, approverId: e.target.value }))}
           />
           <SelectField
             label="部门"

@@ -9,7 +9,6 @@ import { isOriginAllowed } from '../lib/cors.js';
 import { writeAudit } from '../db/audit.js';
 import { makeAuthGuard } from '../http/authGuard.js';
 import {
-  approvalDecisionSchema,
   approverSettingSchema,
   bugReportSchema,
   elicitationAnswerSchema,
@@ -304,33 +303,21 @@ export async function registerClientRoutes(app: FastifyInstance, ctx: AppContext
     );
   });
 
-  app.get('/api/approvals', { preHandler: [auth] }, async (request, reply) => {
-    const q = request.query as { status?: string };
-    if (!q.status || q.status === 'PENDING') {
-      return reply.send(await ctx.tasks.pendingApprovals(request.user!));
-    }
-    if (!['APPROVED', 'REJECTED', 'EXPIRED'].includes(q.status)) {
-      throw badRequest('STATUS_INVALID', 'status 非法');
-    }
-    return reply.send(await ctx.tasks.listApprovals(request.user!, q.status));
+  // 审批链路已下线（2026-12-12）：高风险动作改为 fail-closed（不执行），不再挂起等人批。
+  // 保留路径并回 410，让旧桌面端拿到明确语义而不是 404 或静默失败。
+  const APPROVALS_RETIRED = {
+    error: {
+      code: 'APPROVALS_RETIRED',
+      message: '审批链路已下线：高风险动作不再挂起等待人工审批；如需该动作请改由受管策略直接放行或拒绝',
+    },
+  };
+
+  app.get('/api/approvals', async (_request, reply) => {
+    return reply.code(410).send(APPROVALS_RETIRED);
   });
 
-  app.post('/api/approvals/:id/decide', { preHandler: [auth] }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const body = parseWith(approvalDecisionSchema, request.body);
-    return reply.send(
-      await ctx.tasks.decideApproval(
-        request.user!,
-        id,
-        {
-          decision: body.decision,
-          comment: body.comment,
-          version: body.version,
-          channel: body.channel,
-        },
-        request.ip,
-      ),
-    );
+  app.post('/api/approvals/:id/decide', async (_request, reply) => {
+    return reply.code(410).send(APPROVALS_RETIRED);
   });
 
   app.get('/api/usage/stats', { preHandler: [auth] }, async (request, reply) => {

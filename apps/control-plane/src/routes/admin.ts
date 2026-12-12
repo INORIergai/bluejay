@@ -14,7 +14,6 @@ import {
   passwordResetSchema,
   publishPolicySchema,
   quotaSchema,
-  reviewDecisionSchema,
   rolloutSchema,
 } from '../http/validation.js';
 import type { AppContext } from '../context.js';
@@ -207,27 +206,20 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: AppContext)
     return reply.send(JSON.stringify(bundle, null, 2));
   });
 
-  app.get('/api/admin/assets/reviews', { preHandler: admin }, async (request, reply) => {
-    const q = request.query as { status?: string };
-    if (q.status && !['pending', 'approved', 'rejected'].includes(q.status)) {
-      throw badRequest('STATUS_INVALID', 'status 非法');
-    }
-    return reply.send(
-      await ctx.assets.listReviews(q.status as 'pending' | 'approved' | 'rejected' | undefined),
-    );
+  // 资产发布审核已下线（2026-12-12）：资产不再走人工批准/驳回，改为按评测门槛直接可见性收敛。
+  const ASSET_REVIEWS_RETIRED = {
+    error: {
+      code: 'ASSET_REVIEWS_RETIRED',
+      message: '资产审核已下线：不再提供人工批准/驳回；资产可见性由评测门槛与部门归属决定',
+    },
+  };
+
+  app.get('/api/admin/assets/reviews', async (_request, reply) => {
+    return reply.code(410).send(ASSET_REVIEWS_RETIRED);
   });
 
-  app.post('/api/admin/assets/reviews/:id/decide', { preHandler: admin }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const body = parseWith(reviewDecisionSchema, request.body);
-    return reply.send(
-      await ctx.assets.decideReview(
-        request.user!,
-        id,
-        { decision: body.decision, comment: body.comment },
-        request.ip,
-      ),
-    );
+  app.post('/api/admin/assets/reviews/:id/decide', async (_request, reply) => {
+    return reply.code(410).send(ASSET_REVIEWS_RETIRED);
   });
 
   app.get('/api/admin/quotas', { preHandler: admin }, async (_request, reply) => {

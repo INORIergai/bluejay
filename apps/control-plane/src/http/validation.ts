@@ -72,11 +72,6 @@ export const bugStatusSchema = z.object({
   status: z.enum(['open', 'triaging', 'resolved', 'ignored']),
 });
 
-export const reviewDecisionSchema = z.object({
-  decision: z.enum(['approved', 'rejected']),
-  comment: z.string().max(2000).default(''),
-});
-
 export const quotaSchema = z.object({
   monthlyBudgetCny: z.number().nonnegative(),
 });
@@ -196,12 +191,6 @@ export const observeSchema = z.object({
   stepRef: z.string().max(160).optional(),
 });
 
-export const approvalDecisionSchema = z.object({
-  decision: z.enum(['approved', 'rejected']),
-  comment: z.string().max(2000).optional(),
-  version: z.number().int().min(1),
-  channel: z.enum(['desktop', 'teams', 'admin_web']).optional(),
-});
 
 export const oidcCallbackSchema = z.object({
   code: z.string().min(1),

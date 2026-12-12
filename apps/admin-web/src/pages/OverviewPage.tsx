@@ -246,19 +246,17 @@ export function OverviewPage() {
         </KpiCard>
 
         <KpiCard
-          label="待审资产 / 待处理 P0–P1 Bug"
+          label="待处理 P0–P1 Bug"
           to="/bugs"
-          linkLabel="前往处理故障与资产审批"
+          linkLabel="前往处理故障"
           footer={
             <span className="text-[11px] inline-flex items-center gap-1" style={{ color: 'var(--accent)' }}>
-              前往处理故障与审批
+              前往故障与 Bug 上报
               <ArrowRight size={11} aria-hidden="true" />
             </span>
           }
         >
           <div className="mono text-[24px] font-bold leading-none" style={{ color: 'var(--danger)' }}>
-            {formatInt(stats.pendingAssets)}{' '}
-            <span className="text-[14px] text-faint">/</span>{' '}
             {formatInt(stats.openP0P1Bugs)}
           </div>
         </KpiCard>

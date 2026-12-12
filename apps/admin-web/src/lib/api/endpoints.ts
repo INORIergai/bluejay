@@ -1,7 +1,6 @@
 import type {
   PluginSummary,
   ConnectorSummary,
-  AssetReview,
   AuditLogEntry,
   BroadcastNotice,
   BugDetail,
@@ -86,7 +85,7 @@ export interface AccountRecord {
   employeeNo: string | null;
   departmentId: string;
   departmentName: string;
-  /** 已设置的审批人；为空表示回退部门管理员 */
+  /** 历史字段：审批链路已下线（2026-12-12），仅保留只读展示，不再参与任何流程 */
   approverId?: string | null;
   createdAt: string;
 }
@@ -319,26 +318,6 @@ export const adminApi = {
       method: 'GET',
       path: `/api/admin/bugs/${encodeURIComponent(fingerprint)}/export`,
       responseType: 'blob',
-    });
-  },
-
-  assets(status?: AssetReview['status']): Promise<AssetReview[]> {
-    return apiRequest<AssetReview[]>({
-      method: 'GET',
-      path: '/api/admin/assets/reviews',
-      query: { status },
-    });
-  },
-
-  decideAsset(
-    id: string,
-    decision: 'approved' | 'rejected',
-    comment: string,
-  ): Promise<AssetReview> {
-    return apiRequest<AssetReview>({
-      method: 'POST',
-      path: `/api/admin/assets/reviews/${encodeURIComponent(id)}/decide`,
-      body: { decision, comment },
     });
   },
 

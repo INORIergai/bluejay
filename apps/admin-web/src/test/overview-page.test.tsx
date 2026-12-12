@@ -15,7 +15,7 @@ describe('总览大盘', () => {
     expect(screen.getByText('142')).toBeInTheDocument();
     expect(screen.getByText('99.88%')).toBeInTheDocument();
     expect(screen.getByText('在线率 88.8%')).toBeInTheDocument();
-    expect(screen.getByText('待审资产 / 待处理 P0–P1 Bug')).toBeInTheDocument();
+    expect(screen.getByText('待处理 P0–P1 Bug')).toBeInTheDocument();
     expect(screen.getByText(/近 7 日活跃 Windows 客户端/)).toBeInTheDocument();
     expect(
       screen.getByLabelText(/近 7 日活跃终端与异常率趋势/),

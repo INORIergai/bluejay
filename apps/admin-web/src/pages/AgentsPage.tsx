@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Pencil } from 'lucide-react';
-import { adminApi, type AgentRuntimeSettings, type ApprovalMode } from '../lib/api/endpoints';
+import { adminApi, type AgentRuntimeSettings } from '../lib/api/endpoints';
 import { toast } from '../store/ui';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -10,20 +10,8 @@ import { Overlay } from '../components/ui/Overlay';
 import { TextField, SelectField } from '../components/ui/Field';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/States';
 
-const APPROVAL_LABEL: Record<ApprovalMode, string> = {
-  off: '关闭（不打断）',
-  enterprise: '仅企业写入',
-  all: '全部高风险',
-};
-
-const APPROVAL_OPTIONS = (Object.keys(APPROVAL_LABEL) as ApprovalMode[]).map((value) => ({
-  value,
-  label: APPROVAL_LABEL[value],
-}));
-
 interface FormState {
   enabled: 'true' | 'false';
-  approvalMode: ApprovalMode;
   maxLoops: string;
   budgetCny: string;
   toolsAllow: string;
@@ -34,7 +22,6 @@ interface FormState {
 function toForm(a: AgentRuntimeSettings): FormState {
   return {
     enabled: a.enabled ? 'true' : 'false',
-    approvalMode: a.approvalMode,
     maxLoops: a.maxLoops == null ? '' : String(a.maxLoops),
     budgetCny: a.budgetCny == null ? '' : String(a.budgetCny),
     toolsAllow: (a.toolsAllow ?? []).join('\n'),
@@ -52,8 +39,8 @@ function lines(text: string): string[] | null {
 }
 
 /**
- * 逐 AI 员工运行配置：审批模式、循环与预算、工具白名单、提示词追加。
- * 默认全部关闭人工审核（approval_mode=off），保证基础链路不被审批打断。
+ * 逐 AI 员工运行配置：循环与预算、工具白名单、提示词追加。
+ * 人工审批链路已于 2026-12-12 下线（见 docs/HANDOFF_2026-12-12_DSH_CONTINUE.md §5.2），此处不再暴露审批模式。
  */
 export function AgentsPage() {
   const queryClient = useQueryClient();
@@ -76,8 +63,7 @@ export function AgentsPage() {
 
   const agents = q.data ?? [];
   const summary = useMemo(() => {
-    const off = agents.filter((a) => a.approvalMode === 'off').length;
-    return { total: agents.length, off, disabled: agents.filter((a) => !a.enabled).length };
+    return { total: agents.length, disabled: agents.filter((a) => !a.enabled).length };
   }, [agents]);
 
   function openEdit(a: AgentRuntimeSettings) {
@@ -102,7 +88,6 @@ export function AgentsPage() {
       key: editing.employeeKey,
       body: {
         enabled: form.enabled === 'true',
-        approvalMode: form.approvalMode,
         maxLoops: loops,
         budgetCny: budget,
         toolsAllow: lines(form.toolsAllow),
@@ -117,11 +102,10 @@ export function AgentsPage() {
       <Card>
         <CardHeader
           title="AI 员工运行配置"
-          description="审批模式、循环与预算、工具白名单、提示词追加；默认全部关闭人工审核，让基础链路先跑通。"
+          description="循环与预算、工具白名单、提示词追加。人工审批链路已于 2026-12-12 下线，运行配置不再包含审批模式。"
         />
         <div className="px-4 pb-4 flex flex-wrap gap-2 text-[12.5px]">
           <Pill tone="accent">{summary.total} 个在架员工</Pill>
-          <Pill tone="success">审核关闭 {summary.off}</Pill>
           {summary.disabled ? <Pill tone="danger">已停用 {summary.disabled}</Pill> : null}
         </div>
       </Card>
@@ -140,7 +124,6 @@ export function AgentsPage() {
                 <tr className="text-left muted">
                   <th className="px-4 py-2">员工</th>
                   <th className="px-3 py-2">状态</th>
-                  <th className="px-3 py-2">审批模式</th>
                   <th className="px-3 py-2">循环 / 预算</th>
                   <th className="px-3 py-2">工具（允许 / 禁止）</th>
                   <th className="px-3 py-2">更新于</th>
@@ -160,11 +143,6 @@ export function AgentsPage() {
                     </td>
                     <td className="px-3 py-2.5">
                       <Pill tone={a.enabled ? 'success' : 'danger'}>{a.enabled ? '启用' : '停用'}</Pill>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Pill tone={a.approvalMode === 'off' ? 'muted' : 'warning'}>
-                        {APPROVAL_LABEL[a.approvalMode]}
-                      </Pill>
                     </td>
                     <td className="px-3 py-2.5 mono text-[12px]">
                       {a.maxLoops ?? a.manifestDefaults.maxLoops} 次 / ¥{a.budgetCny ?? a.manifestDefaults.budgetCny}
@@ -215,12 +193,6 @@ export function AgentsPage() {
               options={[{ value: 'true', label: '启用' }, { value: 'false', label: '停用（禁止派发任务）' }]}
               value={form.enabled}
               onChange={(e) => setForm((f) => (f ? { ...f, enabled: e.target.value as 'true' | 'false' } : f))}
-            />
-            <SelectField
-              label="审批模式"
-              options={APPROVAL_OPTIONS}
-              value={form.approvalMode}
-              onChange={(e) => setForm((f) => (f ? { ...f, approvalMode: e.target.value as ApprovalMode } : f))}
             />
             <TextField
               label={`循环上限（默认 ${editing?.manifestDefaults.maxLoops ?? 8}）`}

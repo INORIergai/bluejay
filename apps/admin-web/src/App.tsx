@@ -19,7 +19,7 @@ import { PolicyPage } from './pages/PolicyPage';
 import { OtaPage } from './pages/OtaPage';
 import { NoticesPage } from './pages/NoticesPage';
 import { BugsPage } from './pages/BugsPage';
-import { AssetsPage } from './pages/AssetsPage';
+import { QuotasPage } from './pages/QuotasPage';
 import { AuditPage } from './pages/AuditPage';
 import { ConnectorsPage } from './pages/ConnectorsPage';
 import { PluginsPage } from './pages/PluginsPage';
@@ -85,7 +85,9 @@ const router = createHashRouter([
           { path: 'ota', element: <OtaPage /> },
           { path: 'notices', element: <NoticesPage /> },
           { path: 'bugs', element: <BugsPage /> },
-          { path: 'assets', element: <AssetsPage /> },
+          { path: 'quotas', element: <QuotasPage /> },
+          // 资产审核已下线（2026-12-12）：旧链接重定向到配额页
+          { path: 'assets', element: <Navigate to="/quotas" replace /> },
           { path: 'quality', element: <QualityPage /> },
           { path: 'agents', element: <AgentsPage /> },
           { path: 'users', element: <UsersPage /> },

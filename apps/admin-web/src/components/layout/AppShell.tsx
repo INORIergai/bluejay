@@ -7,7 +7,7 @@ import {
   Bot,
   Bug,
   Cpu,
-  FileCheck2,
+  Gauge,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -41,7 +41,7 @@ const NAV_ITEMS = [
   { id: 'ota', path: '/ota', label: '客户端发包与 OTA', icon: PackageOpen },
   { id: 'notices', path: '/notices', label: '全员通知中心', icon: Megaphone },
   { id: 'bugs', path: '/bugs', label: '故障与 Bug 上报', icon: Bug },
-  { id: 'assets', path: '/assets', label: '资产审核与配额', icon: FileCheck2 },
+  { id: 'quotas', path: '/quotas', label: '部门配额', icon: Gauge },
   { id: 'agents', path: '/agents', label: 'AI 员工运行配置', icon: Bot },
   { id: 'quality', path: '/quality', label: 'AI 员工质量', icon: BarChart3 },
   { id: 'users', path: '/users', label: '用户与权限管理', icon: Users },
@@ -104,11 +104,6 @@ export function AppShell() {
     queryFn: () => adminApi.bugs(),
     staleTime: 30_000,
   });
-  const pendingAssetsQuery = useQuery({
-    queryKey: qk.assets('pending'),
-    queryFn: () => adminApi.assets('pending'),
-    staleTime: 30_000,
-  });
   const noticesQuery = useQuery({
     queryKey: qk.notices,
     queryFn: adminApi.notices,
@@ -121,12 +116,10 @@ export function AppShell() {
   }, [current.label]);
 
   const openBugs = (bugsQuery.data ?? []).filter((b) => b.status !== 'resolved' && b.status !== 'ignored').length;
-  const pendingAssets = (pendingAssetsQuery.data ?? []).length;
   const activeNotices = (noticesQuery.data ?? []).filter((n) => n.status === 'active').length;
 
   const badges: Record<string, number> = {
     bugs: openBugs,
-    assets: pendingAssets,
     notices: activeNotices,
   };
 

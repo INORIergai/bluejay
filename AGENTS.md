@@ -43,7 +43,7 @@
 
 ### 2.2 控制面与数据层安全边界 (`apps/control-plane` & `db/`)
 - **身份穿透（OBO）**：员工主动发起的任务必须透传受限 OBO Token 给内网 MCP Server，防止越权读取数据；定时/事件任务使用独立 Service Account，受限于 `data_scope`。
-- **任务挂起与双端幂等**：高风险写操作必须采用**业务状态挂起（`SUSPENDED_WAITING_APPROVAL`）**而非线程阻塞；桌面端与 Microsoft Teams 的审批回调必须使用 `approvals.version` 乐观锁更新，确保并发幂等。
+- **审批链路已下线（2026-12-12）**：高风险写操作**不再挂起等待人工审批**（`/api/approvals`、`/api/admin/assets/reviews*` 一律返回 410）；此类动作必须 **fail-closed 直接拒绝**并把拒绝原因写进审计，严禁新增审批单或重开审批界面。历史 `approvals` / `asset_reviews` 只读保留，不得物理删除。
 - **审计日志不可篡改**：`session_events` 为 `only-append` 真相源（数据库已挂载不可变触发器），严禁编写任何修改或删除 `session_events` 的代码。
 - **脱敏 Bug 上报**：客户端自动上报故障前，必须在主进程执行正则脱敏，彻底剥离 Bearer Token、Cookie、身份证/手机号及本地业务文件内容，仅上报堆栈与脱敏操作轨迹。
 
@@ -61,7 +61,7 @@
 ## 4. MVP 阶段一范围约束（防止过度设计）
 
 - **必须交付**：
-  1. 内网控制面核心 API（SSO 登录、资产 CRUD、三层策略下发、挂起/恢复审批机、OTA 清单、全员通知、Bug 上报、`session_events` 审计）。
+  1. 内网控制面核心 API（SSO 登录、资产 CRUD、三层策略下发、部门配额、OTA 清单、全员通知、Bug 上报、`session_events` 审计）。
   2. Web 管理端（`apps/admin-web`）：五大核心模块（概览、策略下发、OTA 灰度、全员通知、Bug 上报与审计）。
   3. Bluejay 员工 Web 端（`apps/bluejay-dsh`）：SSO、隔离会话、设置与能力中心、受管工具和审计。员工本机能力在替代方案验收前保留旧端路径；不得把服务端工作区视为员工授权目录。切换条件见 `docs/HANDOFF_2026-12-12_DSH_CONTINUE.md` §8.1。
   4. 首发认证岗位：`SF/DX 课题初审员` 全链路跑通（`specs/ai-employees/sfdx-project-reviewer.manifest.yaml`）。
