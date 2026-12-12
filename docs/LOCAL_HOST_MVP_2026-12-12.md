@@ -103,7 +103,8 @@ Shell stdout：LOCAL-SHELL-OK
    - 授权写入 `<DSH_HOME>/bluejay/grants.json`（只存路径与时间）；
    - 支持 `--grant <目录>`（安装器/静默）、`--grants`（查看）、`--revoke <目录>`（撤销）；
    - 授权目录注入 `sandbox-policy.additionalWritableRoots`，`workspaceRoot` = 第一个授权目录。
-2. ✅ **白名单生效已实测**（`127.0.0.1:19090` 真实宿主）：
+2. ✅ `scripts/start-local-host.ps1`：一键启动（从仓库根 `.env` 取模型密钥，支持 `-Grant`/`-ListGrants`/`-Revoke`/`-Port`/`-SandboxMode`）。
+3. ✅ **白名单生效已实测**（`127.0.0.1:19090` 真实宿主）：
    授权目录内写 `grant-ok.txt` → 成功（文件落盘、内容一致）；
    越界写 `C:/grant-bad.txt` → **被沙箱拒绝，文件根本不存在**；模型自报 `{"inside":"写入成功","outside":"写入失败"}`。
 
