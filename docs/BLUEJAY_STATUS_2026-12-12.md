@@ -167,3 +167,60 @@ node scripts/verify-auto-provision.mjs   # 新建账号→自动起实例→登�
 另有容器 `buildx_buildkit_kiri-build0`（paused）说明 Kiri 用的是自己的 docker buildx builder。
 除此之外**仓库中没有与 Kiri 的集成或配置**，管理端也不依赖它——
 管理端就是一个 Nginx 静态站点 + 反代，任何浏览器都能开。
+Kiri 实际扮演的是“docker compose 的图形面板”，见附录 A。
+
+---
+
+## 附录 A：Kiri 里那 4 个容器分别是什么
+
+`docker-compose.yml` 默认只有 4 个服务（`litellm` / `minio` 属于可选 profile，没启用所以不显示），
+Kiri 只是这 4 个容器的图形界面：
+
+| 容器 | 镜像 | 端口 | 作用 |
+| --- | --- | --- | --- |
+| `agentdesk-gateway` | `agentdesk-admin:local` | `80→80`（对外，你的 `http://localhost/`） | Nginx：托管 admin-web 静态包，并反代 `/api`、`/ws`、`/ota` 到控制面 |
+| `agentdesk-control-plane` | `agentdesk-server:local` | 无对外端口（只在 compose 内网 `3001`） | 旧控制面 API：登录、账号、策略、配额、通知、OTA、Bug、审计、模型网关配置 |
+| `agentdesk-postgres` | `postgres:16-alpine` | `5433→5432` | 应用库（账号/策略/审计/任务）；**新内核网关也读这张表**分配实例 |
+| `agentdesk-redis` | `redis:7-alpine` | 无对外端口 | 限流/会话缓存 |
+
+两个不在这个列表里的运行物：
+
+- `bluejay-test-pg`（`127.0.0.1:55432`）：隔离自检库，单独 `docker run` 的，不属于 compose；
+- `buildx_buildkit_kiri-build0`（paused）：**Kiri 自己的构建器**，与本项目无关。
+
+---
+
+## 附录 B：路线 1 的成果物边界（重要）
+
+**路线 1 不会产出“安装包”。** 它的成果物是三件东西：
+
+1. **网关 + 实例编排**（`apps/bluejay-dsh`）：`:18999` 统一入口，一账号一进程一 `DSH_HOME`；
+2. **企业插件层**：SSO（本地口令）、策略与资产、审计落库、Bluejay 品牌；
+3. **管理端沿用**：开号、改配额/策略、看审计（即现有 admin-web）。
+
+员工那侧的“客户端”= **一个内网网址**，刷新即最新版本，没有安装与 OTA。
+
+### 与旧 Electron 端的能力对照
+
+| 能力 | 旧 Electron 端 | 路线 1（DSH Web） |
+| --- | --- | --- |
+| 对话 / agent loop | 有（旧控制面 `/api/tasks`） | 有（DSH 内核真实 agent loop） |
+| 读员工**本机**文件、拖入本地路径 | 有 | **没有**（只能上传到服务端会话工作区） |
+| 本机命令 / CLI 沙箱 | 有（白名单 + `spawn({shell:false})`） | **没有**（工具面已收敛，`web`/`plugin_manager` 永久禁用） |
+| 本机 MCP（Playwright 等） | 有（Local MCP Host） | **没有**（交接文档 §8.1：本机能力暂留旧端） |
+| 差分热更新（OTA） | 有（electron-updater + blockmap） | 不需要（Web 刷新即最新） |
+| 托盘 / 系统级通知 | 有 | 浏览器通知（受限） |
+| 审批卡片 | 有（现已 410） | 无（审批已下线） |
+| 多用户与会话隔离 | 单机单用户 | **强**（一账号一实例，服务端隔离） |
+| 策略与审计 | 客户端自守 | **强**（网关/插件统一，append-only） |
+| 部署 | 装机 + OTA | 零安装 |
+
+**结论**：缺的是**“本机能力”这一类**（本地文件、本机命令、本地 MCP、系统托盘、OTA），
+不是对话/多用户/治理能力——后者 Web 端更强。
+
+因此（与 `AGENTS.md` §2 和交接文档 §8.1 一致）：
+
+- **需要读员工本机文件的岗位，短期内不能只靠 Web 端**，旧端路径要么保留，要么补一个“本地 companion”；
+- 若硬要“打包成客户端”，那只是给网址套一层 Electron/Tauri 薄壳，**本机能力并不会因此回来**；
+- 路线 1 适合的岗位类型：材料由用户上传、产出在服务端、需要统一策略与审计的场景（首发 `SF/DX 课题初审员` 即属此类，但注意它是“拖入文件”，Web 端要改成“上传”）。
+
