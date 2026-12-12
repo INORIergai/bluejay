@@ -97,7 +97,7 @@ INTRANET_LLM_API_KEY=<密钥> node scripts/verify-audit.mjs
 
 ## 账号与口令（自动分配 + 统一初始密码）
 
-- **实例来源**：`accounts` 表里 `status='active'` 的账号，实例键 = `coalesce(nullif(sso_sub,''), id::text)`；新增账号无需重启网关（15s 对账起实例），停用账号实例自动回收。
+- **实例来源**：`accounts` 表里 `status='active'` 的账号，实例键 = `coalesce(nullif(sso_sub,''), id::text)`；新增账号无需重启网关（默认 5s 对账，`BLUEJAY_RECONCILE_MS` 可调），停用账号实例自动回收；实例未就绪时入口回 503「实例尚未就绪」。
 - **新建/重置口令**：控制面统一使用 `INITIAL_ACCOUNT_PASSWORD`（未设则回退 `SEED_ADMIN_PASSWORD`），只存 scrypt 哈希，响应 `passwordSource` 标明来源且**不回显明文**；显式指定口令仍可用，长度下限 8 位。
 - **用户自助改密**：登录入口后访问 `/auth/local/password`（校验当前口令；与实例/DSH_HOME 无关，改的是 accounts 表）。管理端顶部钥匙按钮走 `POST /api/auth/password`。
 - **自检**：`node scripts/verify-password-policy.mjs`（17 项）、`node scripts/verify-auto-provision.mjs`（15 项，需控制面 + 网关自动模式）。

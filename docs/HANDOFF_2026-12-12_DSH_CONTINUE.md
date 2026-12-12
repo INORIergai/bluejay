@@ -166,7 +166,8 @@ pwsh -File scripts/start-gateway.ps1                 # 自动模式：读 accoun
 pwsh -File scripts/start-gateway.ps1 -Users 'a@x'    # 调试用：显式白名单
 ```
 
-- 启动时读一次账号表，运行期每 **15 秒** 对账：新账号自动起实例且**无需重启网关**；`status='disabled'` 的实例自动回收（实测 12s 起、6s 收）；
+- 启动时读一次账号表，运行期每 **5 秒** 对账（`BLUEJAY_RECONCILE_MS` 可调）：新账号自动起实例且**无需重启网关**；`status='disabled'` 的实例自动回收；
+- 实例未就绪时入口回 **503「实例尚未就绪」**（不再用 403 误导排查）；
 - 实例键 = `coalesce(nullif(sso_sub,''), id::text)`，与 SSO 会话主体同源；
 - 子进程退出时把自身最后的输出打到网关日志，避免“实例静默退出”无从排查。
 

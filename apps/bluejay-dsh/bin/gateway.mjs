@@ -5,7 +5,7 @@
  * 两种用户来源：
  *   1) 显式：--users alice,bob
  *   2) 自动：省略 --users（或 --users auto）+ --auth local → 从 accounts 表读取启用账号，
- *      每 15 秒对账一次：新账号自动起实例、停用账号自动收实例。
+ *      每 5 秒对账一次（可设 BLUEJAY_RECONCILE_MS）：新账号自动起实例、停用账号自动收实例。
  *
  * 每个用户一实例（独立 DSH_HOME/端口），入口按会话用户路由，含 WebSocket 转发。
  */
@@ -65,7 +65,8 @@ function startInstanceFor(key) {
   assertKey(key);
   const port = allocatePort();
   const rec = startInstance(key, port);
-  instances.set(key, { port, rec });
+  // ready=false：实例已 spawn 但端口还没起来，此时登录会撞 502，统一回 503 提示。
+  instances.set(key, { port, rec, ready: false });
   rec.child.on('exit', (code, signal) => {
     if (!stopping && instances.get(key)?.rec === rec) {
       console.error('[gateway] 实例退出：' + key + '（code=' + code + (signal ? ' signal=' + signal : '') + '）');
@@ -128,6 +129,7 @@ try {
     startInstanceFor(key);
   }
   await Promise.all([...instances.values()].map((it) => waitForPort(it.port)));
+  for (const it of instances.values()) it.ready = true;
 
   const routes = new Map([...instances.entries()].map(([key, it]) => [key, { host: '127.0.0.1', port: it.port }]));
   let preHandler;
@@ -162,7 +164,7 @@ try {
       let restart = { restarted: false, skipped: true };
       if (shouldRestart && w.changed) {
         await stopInstanceFor(key);
-        if (!stopping) { startInstanceFor(key); await waitForPort(instances.get(key).port); restart = { restarted: true }; }
+        if (!stopping) { startInstanceFor(key); await waitForPort(instances.get(key).port); instances.get(key).ready = true; restart = { restarted: true }; }
       }
       return { accountId, user: key, home, ...w, ...restart };
     };
@@ -203,7 +205,17 @@ try {
       oidc: useOidc ? { issuer: oidcIssuer, clientId: oidcClientId, clientSecret: process.env.BLUEJAY_OIDC_CLIENT_SECRET, redirectUri: 'http://' + entryHost + ':' + entryPort + '/auth/oidc/callback', scope: 'openid profile email' } : undefined,
       resolveInstance: (sub) => {
         const it = instances.get(sub);
-        if (!it) return undefined;
+        if (!it) {
+          // 自动模式下“查不到实例”几乎都是刚建号/刚重启的过渡态，别用 403 误导排查。
+          return {
+            kind: 'error',
+            status: 503,
+            message: '账号实例尚未就绪：新账号约 5~20 秒自动开通；若账号已停用，请联系平台管理员',
+          };
+        }
+        if (!it.ready) {
+          return { kind: 'error', status: 503, message: '账号实例正在准备中，请 10~30 秒后刷新重试' };
+        }
         return { host: '127.0.0.1', port: it.port, authority: entryHost + ':' + entryPort, launchPath: it.rec.launchPath };
       },
       onAudit: (e) => console.log('[audit] ' + JSON.stringify(e)),
@@ -226,6 +238,7 @@ try {
           try {
             startInstanceFor(key);
             await waitForPort(instances.get(key).port);
+            instances.get(key).ready = true;
             console.log('[gateway] 新账号已就绪：' + key);
           } catch (e) {
             console.error('[gateway] 启动实例失败 ' + key + '：' + e.message);
@@ -240,8 +253,9 @@ try {
         console.error('[gateway] 对账失败：' + e.message);
       }
     };
-    setInterval(() => { void reconcile(); }, 15000);
-    console.log('[gateway] 自动模式：每 15 秒按账号表对账。');
+    const reconcileMs = Number(process.env.BLUEJAY_RECONCILE_MS || 5000);
+    setInterval(() => { void reconcile(); }, reconcileMs);
+    console.log('[gateway] 自动模式：每 ' + Math.round(reconcileMs / 1000) + ' 秒按账号表对账。');
   }
   console.log('[gateway] Ctrl+C 停止。');
 } catch (e) {

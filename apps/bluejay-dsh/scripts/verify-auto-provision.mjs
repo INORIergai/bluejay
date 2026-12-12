@@ -160,9 +160,10 @@ try {
 
   // 禁用账号 → 实例应被回收（会话不再解析到实例）
   R.disable = await call('/api/admin/accounts/' + (createdId ?? ''), { method: 'DELETE', token: adminToken });
+  // 实例回收后，旧会话不再解析到实例 → 网关回 503「账号实例尚未就绪」（停用也会走这条）
   const reclaim = await waitFor(async () => {
     const r = await nav(entry + '/', { jar });
-    return { ok: r.status === 403 && String(r.text).includes('未分配实例'), status: r.status, text: r.text.slice(0, 120) };
+    return { ok: r.status === 503 && String(r.text).includes('实例'), status: r.status, text: r.text.slice(0, 120) };
   }, 90000, 3000);
   R.reclaim = reclaim;
   R.loginAfterDisable = await nav(entry + '/auth/local/login', { method: 'POST', form: { email, password: unified } });
